@@ -12,11 +12,13 @@ import com.aditya.rikzo.data.repository.AuthRepository
 import com.aditya.rikzo.data.repository.DriverRepository
 import com.aditya.rikzo.data.repository.LocationRepository
 import com.aditya.rikzo.data.repository.PassengerRepository
+import com.aditya.rikzo.data.repository.SimulationRepository
 import com.aditya.rikzo.data.repository.TripRepository
 import com.aditya.rikzo.ui.auth.AuthViewModel
 import com.aditya.rikzo.ui.driver.DriverViewModel
 import com.aditya.rikzo.ui.navigation.RikzoNavGraph
 import com.aditya.rikzo.ui.passenger.PassengerViewModel
+import com.aditya.rikzo.ui.simulation.SimulationViewModel
 import com.aditya.rikzo.ui.theme.RikzoTheme
 import com.aditya.rikzo.ui.trip.TripViewModel
 
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var passengerRepository: PassengerRepository
     private lateinit var driverRepository: DriverRepository
     private lateinit var tripRepository: TripRepository
+    private lateinit var simulationRepository: SimulationRepository
     private lateinit var locationRepository: LocationRepository
     private lateinit var socketManager: SocketManager
 
@@ -46,6 +49,10 @@ class MainActivity : ComponentActivity() {
         TripViewModel.Factory(tripRepository, socketManager)
     }
 
+    private val simulationViewModel: SimulationViewModel by viewModels {
+        SimulationViewModel.Factory(simulationRepository, locationRepository)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -59,6 +66,7 @@ class MainActivity : ComponentActivity() {
         passengerRepository = PassengerRepository(apiService, tokenManager)
         driverRepository = DriverRepository(apiService, tokenManager)
         tripRepository = TripRepository(apiService, tokenManager)
+        simulationRepository = SimulationRepository(apiService, tokenManager)
 
         setContent {
             RikzoTheme {
@@ -67,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     passengerViewModel = passengerViewModel,
                     driverViewModel = driverViewModel,
                     tripViewModel = tripViewModel,
+                    simulationViewModel = simulationViewModel,
                     authRepository = authRepository
                 )
             }

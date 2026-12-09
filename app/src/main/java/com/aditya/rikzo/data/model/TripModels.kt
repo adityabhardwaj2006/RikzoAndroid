@@ -2,6 +2,19 @@ package com.aditya.rikzo.data.model
 
 import com.google.gson.annotations.SerializedName
 
+data class FareSummaryDto(
+    @SerializedName("currency") val currency: String? = "INR",
+    @SerializedName("distanceKm") val distanceKm: Double? = null,
+    @SerializedName("baseFare") val baseFare: Double? = null,
+    @SerializedName("perKmRate") val perKmRate: Double? = null,
+    @SerializedName("distanceFare") val distanceFare: Double? = null,
+    @SerializedName("subtotal") val subtotal: Double? = null,
+    @SerializedName("promoCode") val promoCode: String? = null,
+    @SerializedName("discountRate") val discountRate: Double? = null,
+    @SerializedName("discountAmount") val discountAmount: Double? = null,
+    @SerializedName("totalFare") val totalFare: Double? = null
+)
+
 data class TripDto(
     @SerializedName("_id") val id: String,
     @SerializedName("group") val group: String,
@@ -20,7 +33,8 @@ data class TripDto(
     @SerializedName("passengerCount") val passengerCount: Int? = null,
     @SerializedName("distanceTravelledKm") val distanceTravelledKm: Double? = null,
     @SerializedName("remainingDistanceKm") val remainingDistanceKm: Double? = null,
-    @SerializedName("cancelReason") val cancelReason: String? = null
+    @SerializedName("cancelReason") val cancelReason: String? = null,
+    @SerializedName("fareSummary") val fareSummary: FareSummaryDto? = null
 )
 
 data class TripCancelRequest(

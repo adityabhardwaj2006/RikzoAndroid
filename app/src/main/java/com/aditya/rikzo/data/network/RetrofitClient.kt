@@ -11,9 +11,14 @@ object RetrofitClient {
 
     const val DEFAULT_BASE_URL = "http://10.0.2.2:4000/"
 
-    fun create(tokenManager: TokenManager, baseUrl: String = DEFAULT_BASE_URL): RikzoApiService {
+    fun create(
+        tokenManager: TokenManager,
+        baseUrl: String = DEFAULT_BASE_URL,
+        isDebug: Boolean = true
+    ): RikzoApiService {
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = if (isDebug) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+            redactHeader("Authorization")
         }
 
         val okHttpClient = OkHttpClient.Builder()

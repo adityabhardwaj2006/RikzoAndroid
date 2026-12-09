@@ -2,20 +2,31 @@ package com.aditya.rikzo.ui.passenger
 
 import com.aditya.rikzo.data.model.GroupDto
 import com.aditya.rikzo.data.model.LocationDto
+import com.aditya.rikzo.data.model.MatchingStatusDto
 import com.aditya.rikzo.data.model.RideRequestDto
 
 data class PassengerUiState(
     val activeRequest: RideRequestDto? = null,
     val activeGroup: GroupDto? = null,
-    val pickupLat: String = "37.7749",
-    val pickupLng: String = "-122.4194",
-    val pickupAddress: String = "Market St, San Francisco",
-    val dropoffLat: String = "37.7849",
-    val dropoffLng: String = "-122.4094",
-    val dropoffAddress: String = "Financial District, San Francisco",
+    val matchingStatus: MatchingStatusDto? = null,
+    val pickupLat: String = "28.6180",
+    val pickupLng: String = "77.0340",
+    val pickupAddress: String = "Mohan Garden, Delhi",
+    val dropoffLat: String = "28.6139",
+    val dropoffLng: String = "77.2090",
+    val dropoffAddress: String = "Connaught Place, Delhi",
+    val pickupSearchQuery: String = "",
+    val pickupSearchResults: List<LocationDto> = emptyList(),
+    val isPickupSearching: Boolean = false,
+    val dropoffSearchQuery: String = "",
+    val dropoffSearchResults: List<LocationDto> = emptyList(),
+    val isDropoffSearching: Boolean = false,
+    val nearbyDrivers: List<LocationDto> = emptyList(),
+    val poolRiders: List<LocationDto> = emptyList(),
     val passengersCount: Int = 1,
     val shareRide: Boolean = true,
     val fallbackChoice: String = "wait",
+    val promoCodeInput: String = "BOOKNEW",
     val isSubmitting: Boolean = false,
     val isPolling: Boolean = false,
     val isCancelling: Boolean = false,

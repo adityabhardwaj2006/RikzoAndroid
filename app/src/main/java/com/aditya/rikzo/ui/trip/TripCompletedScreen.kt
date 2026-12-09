@@ -23,7 +23,8 @@ fun TripCompletedScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val trip = uiState.trip
-    val totalFare = uiState.calculatedFare
+    val fareSummary = trip?.fareSummary
+    val totalFare = fareSummary?.totalFare ?: uiState.calculatedFare
 
     Scaffold { paddingValues ->
         Box(
@@ -88,7 +89,7 @@ fun TripCompletedScreen(
                             ) {
                                 Text("Total Fare", fontSize = 14.sp, color = Color.Gray)
                                 Text(
-                                    text = "₹${"%.2f".format(totalFare)}",
+                                    text = "${fareSummary?.currency ?: "₹"}${"%.2f".format(totalFare)}",
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -102,27 +103,41 @@ fun TripCompletedScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Distance Travelled:", fontSize = 12.sp, color = Color.Gray)
-                                Text("${"%.2f".format(trip?.distanceTravelledKm ?: trip?.totalDistanceKm ?: 2.1)} km", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Text("${"%.2f".format(fareSummary?.distanceKm ?: trip?.distanceTravelledKm ?: trip?.totalDistanceKm ?: 2.1)} km", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Vehicle:", fontSize = 12.sp, color = Color.Gray)
-                                Text("E-Rickshaw (CAB-1234)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            if (fareSummary?.baseFare != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Base Fare:", fontSize = 12.sp, color = Color.Gray)
+                                    Text("₹${"%.2f".format(fareSummary.baseFare)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                }
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            if (fareSummary?.distanceFare != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Distance Fare:", fontSize = 12.sp, color = Color.Gray)
+                                    Text("₹${"%.2f".format(fareSummary.distanceFare)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                }
+                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Promo Code Applied:", fontSize = 12.sp, color = Color.Gray)
-                                Text("BOOKNEW (-20%)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00C853))
+                            // Show promo code ONLY if present in fareSummary response
+                            if (!fareSummary?.promoCode.isNullOrBlank() || (fareSummary?.discountAmount != null && fareSummary.discountAmount > 0)) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Promo Applied (${fareSummary?.promoCode ?: "PROMO"}):", fontSize = 12.sp, color = Color.Gray)
+                                    Text("-₹${"%.2f".format(fareSummary?.discountAmount ?: 0.0)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00C853))
+                                }
                             }
                         }
                     }

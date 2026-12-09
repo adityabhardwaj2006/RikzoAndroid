@@ -8,10 +8,13 @@ import com.aditya.rikzo.data.model.GroupDto
 import com.aditya.rikzo.data.model.LocationUpdateRequest
 import com.aditya.rikzo.data.model.LocationUpdateResponse
 import com.aditya.rikzo.data.model.LoginRequest
+import com.aditya.rikzo.data.model.MatchingStatusDto
 import com.aditya.rikzo.data.model.OfferDto
 import com.aditya.rikzo.data.model.RegisterRequest
 import com.aditya.rikzo.data.model.RideRequestCreate
 import com.aditya.rikzo.data.model.RideRequestDto
+import com.aditya.rikzo.data.model.SimulationResponse
+import com.aditya.rikzo.data.model.SimulationStartRequest
 import com.aditya.rikzo.data.model.TripCancelRequest
 import com.aditya.rikzo.data.model.TripDto
 import retrofit2.Response
@@ -44,6 +47,11 @@ interface RikzoApiService {
     suspend fun getRideRequest(
         @Path("id") requestId: String
     ): Response<RideRequestDto>
+
+    @GET("api/requests/{id}/matching")
+    suspend fun getRequestMatchingStatus(
+        @Path("id") requestId: String
+    ): Response<MatchingStatusDto>
 
     @POST("api/requests/{id}/cancel")
     suspend fun cancelRideRequest(
@@ -106,4 +114,21 @@ interface RikzoApiService {
     suspend fun getPassengerTrip(
         @Path("id") tripId: String
     ): Response<TripDto>
+
+    // Simulation Endpoints
+    @POST("api/simulation/start")
+    suspend fun startSimulation(
+        @Body request: SimulationStartRequest
+    ): Response<SimulationResponse>
+
+    @GET("api/simulation/{simulationId}")
+    suspend fun getSimulation(
+        @Path("simulationId") simulationId: String
+    ): Response<SimulationResponse>
+
+    @POST("api/simulation/{simulationId}/restart")
+    suspend fun restartSimulation(
+        @Path("simulationId") simulationId: String,
+        @Body request: Map<String, Any> = emptyMap()
+    ): Response<SimulationResponse>
 }

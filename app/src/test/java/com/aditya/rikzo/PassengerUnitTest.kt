@@ -1,7 +1,6 @@
 package com.aditya.rikzo
 
 import com.aditya.rikzo.data.model.GroupDto
-import com.aditya.rikzo.data.model.GroupRouteDto
 import com.aditya.rikzo.data.model.LocationDto
 import com.aditya.rikzo.data.model.RideRequestCreate
 import com.aditya.rikzo.data.model.RideRequestDto
@@ -20,26 +19,28 @@ class PassengerUnitTest {
 
     @Test
     fun rideRequestCreate_serialization_isCorrect() {
-        val pickup = LocationDto(lat = 37.7749, lng = -122.4194, address = "Market St")
-        val dropoff = LocationDto(lat = 37.7849, lng = -122.4094, address = "Financial District")
+        val pickup = LocationDto(lat = 28.6180, lng = 77.0340, address = "Mohan Garden, Delhi")
+        val dropoff = LocationDto(lat = 28.6139, lng = 77.2090, address = "Connaught Place, Delhi")
         val request = RideRequestCreate(
             pickup = pickup,
             dropoff = dropoff,
             passengers = 2,
             share = true,
-            fallbackChoice = "solo"
+            fallbackChoice = "solo",
+            promoCode = "BOOKNEW"
         )
 
         val json = gson.toJson(request)
-        assertTrue(json.contains("37.7749"))
-        assertTrue(json.contains("-122.4194"))
-        assertTrue(json.contains("Market St"))
-        assertTrue(json.contains("solo"))
+        assertTrue(json.contains("28.618"))
+        assertTrue(json.contains("77.034"))
+        assertTrue(json.contains("Mohan Garden"))
+        assertTrue(json.contains("BOOKNEW"))
 
         val deserialized = gson.fromJson(json, RideRequestCreate::class.java)
         assertEquals(2, deserialized.passengers)
         assertTrue(deserialized.share)
         assertEquals("solo", deserialized.fallbackChoice)
+        assertEquals("BOOKNEW", deserialized.promoCode)
     }
 
     @Test
@@ -48,8 +49,8 @@ class PassengerUnitTest {
             {
                 "_id": "674ba1234567890abcdef123",
                 "passenger": "user123",
-                "pickup": { "lat": 37.7749, "lng": -122.4194, "address": "Market St" },
-                "dropoff": { "lat": 37.7849, "lng": -122.4094, "address": "Financial District" },
+                "pickup": { "lat": 28.6180, "lng": 77.0340, "address": "Mohan Garden" },
+                "dropoff": { "lat": 28.6139, "lng": 77.2090, "address": "Connaught Place" },
                 "passengers": 1,
                 "share": true,
                 "fallbackChoice": "wait",
@@ -97,10 +98,17 @@ class PassengerUnitTest {
             return true
         }
 
-        assertTrue(isValidCoordinate(37.7749, -122.4194))
-        assertFalse(isValidCoordinate(95.0, -122.4194))
-        assertFalse(isValidCoordinate(37.7749, -190.0))
-        assertFalse(isValidCoordinate(null, -122.4194))
+        fun areCoordinatesIdentical(pLat: Double, pLng: Double, dLat: Double, dLng: Double): Boolean {
+            return pLat == dLat && pLng == dLng
+        }
+
+        assertTrue(isValidCoordinate(28.6180, 77.0340))
+        assertFalse(isValidCoordinate(95.0, 77.0340))
+        assertFalse(isValidCoordinate(28.6180, -190.0))
+        assertFalse(isValidCoordinate(null, 77.0340))
+
+        assertTrue(areCoordinatesIdentical(28.6180, 77.0340, 28.6180, 77.0340))
+        assertFalse(areCoordinatesIdentical(28.6180, 77.0340, 28.6139, 77.2090))
     }
 
     @Test
@@ -112,7 +120,6 @@ class PassengerUnitTest {
         assertNotNull(key2)
         assertNotEquals(key1, key2)
 
-        // Retry logic test: If submission fails, same key MUST be reused
         var retryKey: String? = key1
         val retryAttempt1Key = retryKey ?: UUID.randomUUID().toString()
         val retryAttempt2Key = retryKey ?: UUID.randomUUID().toString()
@@ -120,7 +127,6 @@ class PassengerUnitTest {
         assertEquals(retryAttempt1Key, retryAttempt2Key)
         assertEquals(key1, retryAttempt2Key)
 
-        // On successful submission, key is reset to null
         retryKey = null
         val nextSubmissionKey = retryKey ?: UUID.randomUUID().toString()
         assertNotEquals(key1, nextSubmissionKey)

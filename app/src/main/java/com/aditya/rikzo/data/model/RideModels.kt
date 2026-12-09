@@ -13,7 +13,8 @@ data class RideRequestCreate(
     @SerializedName("dropoff") val dropoff: LocationDto,
     @SerializedName("passengers") val passengers: Int = 1,
     @SerializedName("share") val share: Boolean = false,
-    @SerializedName("fallbackChoice") val fallbackChoice: String = "wait"
+    @SerializedName("fallbackChoice") val fallbackChoice: String = "wait",
+    @SerializedName("promoCode") val promoCode: String? = null
 )
 
 data class RideRequestDto(
@@ -51,4 +52,54 @@ data class GroupDto(
     @SerializedName("dissolveReason") val dissolveReason: String? = null,
     @SerializedName("createdAt") val createdAt: String? = null,
     @SerializedName("updatedAt") val updatedAt: String? = null
+)
+
+data class SimulationInfoDto(
+    @SerializedName("enabled") val enabled: Boolean? = null,
+    @SerializedName("seeded") val seeded: Boolean? = null,
+    @SerializedName("dummyRidersCreated") val dummyRidersCreated: Int? = null,
+    @SerializedName("availableNearbyDrivers") val availableNearbyDrivers: Int? = null,
+    @SerializedName("availableNearbySimulatedDrivers") val availableNearbySimulatedDrivers: Int? = null
+)
+
+data class CandidatePoolDto(
+    @SerializedName("pendingSharedRequests") val pendingSharedRequests: Int? = null,
+    @SerializedName("compatiblePendingRequests") val compatiblePendingRequests: Int? = null
+)
+
+data class MatchingGroupDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("state") val state: String? = null,
+    @SerializedName("memberCount") val memberCount: Int? = null,
+    @SerializedName("driverId") val driverId: String? = null
+)
+
+data class MatchingOfferDto(
+    @SerializedName("state") val state: String? = null,
+    @SerializedName("expiresAt") val expiresAt: String? = null
+)
+
+data class MatchingTripDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("state") val state: String? = null,
+    @SerializedName("speedKmh") val speedKmh: Double? = null,
+    @SerializedName("totalDistanceKm") val totalDistanceKm: Double? = null,
+    @SerializedName("distanceTravelledKm") val distanceTravelledKm: Double? = null,
+    @SerializedName("remainingDistanceKm") val remainingDistanceKm: Double? = null,
+    @SerializedName("expectedEndAt") val expectedEndAt: String? = null
+)
+
+data class MatchingStatusDto(
+    @SerializedName("requestId") val requestId: String,
+    @SerializedName("requestState") val requestState: String,
+    @SerializedName("phase") val phase: String,
+    @SerializedName("explanation") val explanation: String? = null,
+    @SerializedName("dispatchMode") val dispatchMode: String? = null,
+    @SerializedName("matchingAttempts") val matchingAttempts: Int? = null,
+    @SerializedName("lastMatchingAttemptAt") val lastMatchingAttemptAt: String? = null,
+    @SerializedName("simulation") val simulation: SimulationInfoDto? = null,
+    @SerializedName("candidatePool") val candidatePool: CandidatePoolDto? = null,
+    @SerializedName("group") val group: MatchingGroupDto? = null,
+    @SerializedName("offer") val offer: MatchingOfferDto? = null,
+    @SerializedName("trip") val trip: MatchingTripDto? = null
 )

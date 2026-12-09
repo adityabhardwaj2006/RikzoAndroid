@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.aditya.rikzo.data.model.LocationDto
 import com.aditya.rikzo.data.network.NetworkResult
+import com.aditya.rikzo.data.network.SocketEvent
 import com.aditya.rikzo.data.network.SocketManager
 import com.aditya.rikzo.data.repository.DriverRepository
 import com.aditya.rikzo.data.repository.TripRepository
@@ -26,18 +27,56 @@ class DriverViewModel(
     private val _uiState = MutableStateFlow(DriverUiState())
     val uiState: StateFlow<DriverUiState> = _uiState.asStateFlow()
 
-    private var movementJob: Job? = null
+    private var socketObserverJob: Job? = null
+    private var offersPollingJob: Job? = null
 
     init {
-        fetchOffers()
-        fetchActiveTrip()
+        // ViewModel instantiation no longer auto-triggers driver APIs.
+        // Polling is gated to DriverDashboardScreen lifecycle.
+    }
+
+    fun initializeDriverSession() {
+        socketManager?.connect()
+
+        socketObserverJob?.cancel()
+        socketObserverJob = viewModelScope.launch {
+            socketManager?.socketEvents?.collect { event ->
+                if (event is SocketEvent.OfferReceived) {
+                    fetchOffers()
+                }
+            }
+        }
+
+        startOffersPolling()
+    }
+
+    fun startOffersPolling() {
+        offersPollingJob?.cancel()
+        offersPollingJob = viewModelScope.launch {
+            while (isActive) {
+                fetchOffers()
+                fetchActiveTrip()
+                delay(5000)
+            }
+        }
+    }
+
+    fun stopOffersPolling() {
+        offersPollingJob?.cancel()
+        offersPollingJob = null
+        socketObserverJob?.cancel()
+        socketObserverJob = null
     }
 
     fun toggleAvailability() {
-        val nextStatus = if (_uiState.value.isAvailable) "offline" else "available"
+        if (_uiState.value.isAvailable) {
+            // Backend rejects available -> offline transition with 409. Keep status available.
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val result = driverRepository.setAvailability(nextStatus)) {
+            when (val result = driverRepository.setAvailability("available")) {
                 is NetworkResult.Success -> {
                     val profile = result.data
                     _uiState.update {
@@ -198,7 +237,6 @@ class DriverViewModel(
                         )
                     }
                     socketManager?.joinRoom("trip:${trip.id}")
-                    startSimulatedMovement(trip.id)
                     onStarted(trip.id)
                 }
                 is NetworkResult.Error -> {
@@ -221,34 +259,12 @@ class DriverViewModel(
         }
     }
 
-    private fun startSimulatedMovement(tripId: String) {
-        movementJob?.cancel()
-        _uiState.update { it.copy(isSimulatingMovement = true) }
-
-        var currentLat = _uiState.value.driverLocation.lat
-        var currentLng = _uiState.value.driverLocation.lng
-
-        movementJob = viewModelScope.launch {
-            while (isActive) {
-                currentLat += 0.0005
-                currentLng += 0.0005
-                updateLocation(currentLat, currentLng)
-                delay(3000)
-            }
-        }
-    }
-
-    fun stopSimulatedMovement() {
-        movementJob?.cancel()
-        movementJob = null
-        _uiState.update { it.copy(isSimulatingMovement = false) }
-    }
-
     fun clearError() { _uiState.update { it.copy(errorMessage = null) } }
 
     override fun onCleared() {
         super.onCleared()
-        stopSimulatedMovement()
+        stopOffersPolling()
+        socketObserverJob?.cancel()
     }
 
     class Factory(

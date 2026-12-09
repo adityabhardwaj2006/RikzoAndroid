@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberMarkerState
 
 @Composable
 fun CreateRequestScreen(
@@ -36,6 +47,30 @@ fun CreateRequestScreen(
         uiState.createdRequestId?.let { requestId ->
             viewModel.consumeCreatedRequestId()
             onNavigateToStatus(requestId)
+        }
+    }
+
+    val pLat = uiState.pickupLat.toDoubleOrNull() ?: 28.6180
+    val pLng = uiState.pickupLng.toDoubleOrNull() ?: 77.0340
+    val dLat = uiState.dropoffLat.toDoubleOrNull() ?: 28.6139
+    val dLng = uiState.dropoffLng.toDoubleOrNull() ?: 77.2090
+
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(pLat, pLng), 14f)
+    }
+
+    // Auto-fit camera viewport bounds over pickup, destination, and nearby drivers
+    LaunchedEffect(pLat, pLng, dLat, dLng, uiState.nearbyDrivers) {
+        try {
+            val builder = LatLngBounds.builder()
+            builder.include(LatLng(pLat, pLng))
+            builder.include(LatLng(dLat, dLng))
+            uiState.nearbyDrivers.forEach { d -> builder.include(LatLng(d.lat, d.lng)) }
+            cameraPositionState.animate(
+                CameraUpdateFactory.newLatLngBounds(builder.build(), 100)
+            )
+        } catch (e: Exception) {
+            // Fallback
         }
     }
 
@@ -78,7 +113,61 @@ fun CreateRequestScreen(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Card 1: Route Summary Card (Connected Pickup & Destination with separate Map Pickers)
+                // Card 0: Embedded Interactive Route & Rider Map Container
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .padding(bottom = 16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                ) {
+                    GoogleMap(
+                        modifier = Modifier.fillMaxSize(),
+                        cameraPositionState = cameraPositionState
+                    ) {
+                        // Route Preview Polyline (Electric Blue)
+                        Polyline(
+                            points = listOf(LatLng(pLat, pLng), LatLng(dLat, dLng)),
+                            color = Color(0xFF1A73E8),
+                            width = 14f
+                        )
+
+                        // Pickup Marker 🟢
+                        Marker(
+                            state = rememberMarkerState(position = LatLng(pLat, pLng)),
+                            title = "Pickup Point 🟢",
+                            snippet = uiState.pickupAddress
+                        )
+
+                        // Destination Marker 🎯
+                        Marker(
+                            state = rememberMarkerState(position = LatLng(dLat, dLng)),
+                            title = "Destination 🎯",
+                            snippet = uiState.dropoffAddress
+                        )
+
+                        // Nearby Driver Markers 🛺
+                        uiState.nearbyDrivers.forEach { driverLoc ->
+                            Marker(
+                                state = rememberMarkerState(position = LatLng(driverLoc.lat, driverLoc.lng)),
+                                title = "Nearby E-Rickshaw 🛺",
+                                snippet = driverLoc.address ?: "Available Driver"
+                            )
+                        }
+
+                        // Compatible Pool Rider Markers 👥
+                        uiState.poolRiders.forEach { poolLoc ->
+                            Marker(
+                                state = rememberMarkerState(position = LatLng(poolLoc.lat, poolLoc.lng)),
+                                title = "Shared Rider 👥",
+                                snippet = poolLoc.address ?: "Pool Candidate"
+                            )
+                        }
+                    }
+                }
+
+                // Card 1: Route Summary & Location Search Card
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -88,14 +177,14 @@ fun CreateRequestScreen(
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = "Route Details",
+                            text = "Route Details & Search",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Gray,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
 
-                        // Pickup Point Row with Map Selector Button
+                        // Pickup Location Search Input & Status
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -132,12 +221,49 @@ fun CreateRequestScreen(
                             }
                         }
 
+                        // Search Input Bar for Pickup
+                        OutlinedTextField(
+                            value = uiState.pickupSearchQuery,
+                            onValueChange = { viewModel.onPickupSearchQueryChange(it) },
+                            placeholder = { Text("Search pickup place or landmark...", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                        )
+
+                        // Pickup Suggestions
+                        if (uiState.pickupSearchResults.isNotEmpty()) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+                            ) {
+                                LazyColumn(modifier = Modifier.heightIn(max = 140.dp)) {
+                                    items(uiState.pickupSearchResults) { loc ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { viewModel.selectPickupSearchLocation(loc) }
+                                                .padding(10.dp)
+                                        ) {
+                                            Text("🟢 ${loc.address}", fontSize = 12.sp, color = Color.White)
+                                        }
+                                        HorizontalDivider(color = Color.Gray.copy(alpha = 0.2f))
+                                    }
+                                }
+                            }
+                        }
+
                         // Dashed Connector line
                         Box(
                             modifier = Modifier
-                                .padding(start = 6.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
                                 .width(2.dp)
-                                .height(20.dp)
+                                .height(16.dp)
                                 .background(Color.Gray.copy(alpha = 0.5f))
                         )
 
@@ -175,6 +301,43 @@ fun CreateRequestScreen(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text("🗺️ Dropoff Map", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        // Search Input Bar for Destination
+                        OutlinedTextField(
+                            value = uiState.dropoffSearchQuery,
+                            onValueChange = { viewModel.onDropoffSearchQueryChange(it) },
+                            placeholder = { Text("Search destination place or landmark...", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                        )
+
+                        // Dropoff Suggestions
+                        if (uiState.dropoffSearchResults.isNotEmpty()) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+                            ) {
+                                LazyColumn(modifier = Modifier.heightIn(max = 140.dp)) {
+                                    items(uiState.dropoffSearchResults) { loc ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { viewModel.selectDropoffSearchLocation(loc) }
+                                                .padding(10.dp)
+                                        ) {
+                                            Text("🎯 ${loc.address}", fontSize = 12.sp, color = Color.White)
+                                        }
+                                        HorizontalDivider(color = Color.Gray.copy(alpha = 0.2f))
+                                    }
+                                }
                             }
                         }
                     }
@@ -425,20 +588,20 @@ fun CreateRequestScreen(
                                 AssistChip(
                                     onClick = {
                                         viewModel.selectPreset(
+                                            pickupLat = "28.6180", pickupLng = "77.0340", pickupAddr = "Mohan Garden, Delhi",
+                                            dropoffLat = "28.6139", dropoffLng = "77.2090", dropoffAddr = "Connaught Place, Delhi"
+                                        )
+                                    },
+                                    label = { Text("Delhi Route", fontSize = 11.sp) }
+                                )
+                                AssistChip(
+                                    onClick = {
+                                        viewModel.selectPreset(
                                             pickupLat = "37.7749", pickupLng = "-122.4194", pickupAddr = "Market St, San Francisco",
                                             dropoffLat = "37.7849", dropoffLng = "-122.4094", dropoffAddr = "Financial District, SF"
                                         )
                                     },
                                     label = { Text("SF Downtown", fontSize = 11.sp) }
-                                )
-                                AssistChip(
-                                    onClick = {
-                                        viewModel.selectPreset(
-                                            pickupLat = "37.6213", pickupLng = "-122.3790", pickupAddr = "SFO Airport Terminal 1",
-                                            dropoffLat = "37.7749", dropoffLng = "-122.4194", dropoffAddr = "SF City Center"
-                                        )
-                                    },
-                                    label = { Text("SFO Airport", fontSize = 11.sp) }
                                 )
                             }
 

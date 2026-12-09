@@ -4,6 +4,7 @@ import com.aditya.rikzo.data.local.TokenManager
 import com.aditya.rikzo.data.model.ErrorResponse
 import com.aditya.rikzo.data.model.GroupDto
 import com.aditya.rikzo.data.model.LocationDto
+import com.aditya.rikzo.data.model.MatchingStatusDto
 import com.aditya.rikzo.data.model.RideRequestCreate
 import com.aditya.rikzo.data.model.RideRequestDto
 import com.aditya.rikzo.data.network.NetworkResult
@@ -37,6 +38,7 @@ class PassengerRepository(
         passengers: Int = 1,
         share: Boolean = false,
         fallbackChoice: String = "wait",
+        promoCode: String? = null,
         retryKey: String? = null
     ): NetworkResult<RideRequestDto> {
         val key = retryKey ?: getOrCreateDraftIdempotencyKey()
@@ -47,7 +49,8 @@ class PassengerRepository(
                 dropoff = dropoff,
                 passengers = passengers,
                 share = share,
-                fallbackChoice = fallbackChoice
+                fallbackChoice = fallbackChoice,
+                promoCode = promoCode?.ifBlank { null }
             )
             val response = apiService.createRideRequest(idempotencyKey = key, request = body)
 
@@ -56,6 +59,7 @@ class PassengerRepository(
                 if (rideRequest != null) {
                     currentDraftIdempotencyKey = null
                     tokenManager.saveActiveRequestId(rideRequest.id)
+                    tokenManager.saveActiveLocations(rideRequest.pickup, rideRequest.dropoff)
                     NetworkResult.Success(rideRequest)
                 } else {
                     NetworkResult.Error("Empty response body", response.code())
@@ -76,6 +80,25 @@ class PassengerRepository(
                 val body = response.body()
                 if (body != null) {
                     tokenManager.saveActiveRequestId(body.id)
+                    tokenManager.saveActiveLocations(body.pickup, body.dropoff)
+                    NetworkResult.Success(body)
+                } else {
+                    NetworkResult.Error("Empty response body", response.code())
+                }
+            } else {
+                NetworkResult.Error(parseErrorMessage(response), response.code())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Exception(e)
+        }
+    }
+
+    suspend fun getRequestMatchingStatus(requestId: String): NetworkResult<MatchingStatusDto> {
+        return try {
+            val response = apiService.getRequestMatchingStatus(requestId)
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) {
                     NetworkResult.Success(body)
                 } else {
                     NetworkResult.Error("Empty response body", response.code())
@@ -126,6 +149,10 @@ class PassengerRepository(
     }
 
     fun getActiveRequestId(): String? = tokenManager.getActiveRequestId()
+
+    fun getSavedPickupLocation(): LocationDto? = tokenManager.getActivePickupLocation()
+
+    fun getSavedDropoffLocation(): LocationDto? = tokenManager.getActiveDropoffLocation()
 
     fun clearActiveRequestId() {
         tokenManager.saveActiveRequestId(null)

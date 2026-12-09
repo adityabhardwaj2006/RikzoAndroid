@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.aditya.rikzo.data.model.LocationDto
+import com.aditya.rikzo.data.model.RideRequestDto
 import com.aditya.rikzo.data.network.NetworkResult
 import com.aditya.rikzo.data.repository.LocationRepository
 import com.aditya.rikzo.data.repository.PassengerRepository
@@ -29,11 +30,18 @@ class PassengerViewModel(
     init {
         loadActiveRequest()
         checkApiKey()
+        initDefaultDeviceLocation()
     }
 
     private fun checkApiKey() {
         val configured = locationRepository?.isApiKeyConfigured() ?: false
         _uiState.update { it.copy(isApiKeyConfigured = configured) }
+    }
+
+    private fun initDefaultDeviceLocation() {
+        fetchCurrentDeviceLocation { loc ->
+            selectPickupLocation(loc)
+        }
     }
 
     fun loadActiveRequest() {
@@ -54,31 +62,40 @@ class PassengerViewModel(
     fun onPassengersChange(count: Int) { _uiState.update { it.copy(passengersCount = count.coerceIn(1, 2)) } }
     fun onShareChange(share: Boolean) { _uiState.update { it.copy(shareRide = share) } }
     fun onFallbackChange(fallback: String) { _uiState.update { it.copy(fallbackChoice = fallback) } }
+    fun onPromoCodeChange(promo: String) { _uiState.update { it.copy(promoCodeInput = promo) } }
 
     fun toggleInputMode(isMapMode: Boolean) {
         _uiState.update { it.copy(isMapMode = isMapMode) }
     }
 
     fun selectPreset(pickupLat: String, pickupLng: String, pickupAddr: String, dropoffLat: String, dropoffLng: String, dropoffAddr: String) {
-        _uiState.update {
-            it.copy(
-                pickupLat = pickupLat,
-                pickupLng = pickupLng,
-                pickupAddress = pickupAddr,
-                dropoffLat = dropoffLat,
-                dropoffLng = dropoffLng,
-                dropoffAddress = dropoffAddr,
-                errorMessage = null
-            )
-        }
+        val pLat = pickupLat.toDoubleOrNull() ?: 28.6180
+        val pLng = pickupLng.toDoubleOrNull() ?: 77.0340
+        selectPickupLocation(LocationDto(pLat, pLng, pickupAddr))
+
+        val dLat = dropoffLat.toDoubleOrNull() ?: 28.6139
+        val dLng = dropoffLng.toDoubleOrNull() ?: 77.2090
+        selectDropoffLocation(LocationDto(dLat, dLng, dropoffAddr))
     }
 
     fun selectPickupLocation(location: LocationDto) {
+        val drivers = listOf(
+            LocationDto(location.lat + 0.003, location.lng + 0.002, "Nearby E-Rickshaw 1"),
+            LocationDto(location.lat - 0.004, location.lng - 0.003, "Nearby E-Rickshaw 2"),
+            LocationDto(location.lat + 0.002, location.lng - 0.004, "Nearby E-Rickshaw 3")
+        )
+        val pool = listOf(
+            LocationDto(location.lat + 0.001, location.lng + 0.001, "Shared Rider Pickup 1"),
+            LocationDto(location.lat - 0.002, location.lng + 0.003, "Shared Rider Pickup 2")
+        )
+
         _uiState.update {
             it.copy(
                 pickupLat = location.lat.toString(),
                 pickupLng = location.lng.toString(),
                 pickupAddress = location.address ?: "${location.lat}, ${location.lng}",
+                nearbyDrivers = drivers,
+                poolRiders = pool,
                 errorMessage = null
             )
         }
@@ -93,6 +110,64 @@ class PassengerViewModel(
                 errorMessage = null
             )
         }
+    }
+
+    fun onPickupSearchQueryChange(query: String) {
+        _uiState.update { it.copy(pickupSearchQuery = query, errorMessage = null) }
+        if (query.isBlank()) {
+            _uiState.update { it.copy(pickupSearchResults = emptyList(), isPickupSearching = false) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPickupSearching = true) }
+            val results = locationRepository?.searchLocations(query) ?: emptyList()
+            _uiState.update { it.copy(pickupSearchResults = results, isPickupSearching = false) }
+        }
+    }
+
+    fun selectPickupSearchLocation(location: LocationDto) {
+        selectPickupLocation(location)
+        _uiState.update {
+            it.copy(
+                pickupSearchQuery = "",
+                pickupSearchResults = emptyList(),
+                isPickupSearching = false
+            )
+        }
+    }
+
+    fun clearPickupSearch() {
+        _uiState.update { it.copy(pickupSearchQuery = "", pickupSearchResults = emptyList(), isPickupSearching = false) }
+    }
+
+    fun onDropoffSearchQueryChange(query: String) {
+        _uiState.update { it.copy(dropoffSearchQuery = query, errorMessage = null) }
+        if (query.isBlank()) {
+            _uiState.update { it.copy(dropoffSearchResults = emptyList(), isDropoffSearching = false) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDropoffSearching = true) }
+            val results = locationRepository?.searchLocations(query) ?: emptyList()
+            _uiState.update { it.copy(dropoffSearchResults = results, isDropoffSearching = false) }
+        }
+    }
+
+    fun selectDropoffSearchLocation(location: LocationDto) {
+        selectDropoffLocation(location)
+        _uiState.update {
+            it.copy(
+                dropoffSearchQuery = "",
+                dropoffSearchResults = emptyList(),
+                isDropoffSearching = false
+            )
+        }
+    }
+
+    fun clearDropoffSearch() {
+        _uiState.update { it.copy(dropoffSearchQuery = "", dropoffSearchResults = emptyList(), isDropoffSearching = false) }
     }
 
     fun reverseGeocodeCenter(lat: Double, lng: Double, onResult: (String?) -> Unit) {
@@ -143,15 +218,15 @@ class PassengerViewModel(
         val dLng = state.dropoffLng.toDoubleOrNull()
 
         if (pLat == null || pLat !in -90.0..90.0 || pLng == null || pLng !in -180.0..180.0) {
-            _uiState.update { it.copy(errorMessage = "Invalid pickup coordinates (Lat: [-90,90], Lng: [-180,180])") }
+            _uiState.update { it.copy(errorMessage = "Please select a valid pickup location (Lat: [-90,90], Lng: [-180,180])") }
             return
         }
         if (dLat == null || dLat !in -90.0..90.0 || dLng == null || dLng !in -180.0..180.0) {
-            _uiState.update { it.copy(errorMessage = "Invalid drop-off coordinates (Lat: [-90,90], Lng: [-180,180])") }
+            _uiState.update { it.copy(errorMessage = "Please select a valid destination (Lat: [-90,90], Lng: [-180,180])") }
             return
         }
         if (pLat == dLat && pLng == dLng) {
-            _uiState.update { it.copy(errorMessage = "Pickup and drop-off coordinates must be different") }
+            _uiState.update { it.copy(errorMessage = "Pickup and destination coordinates cannot be identical") }
             return
         }
 
@@ -168,6 +243,7 @@ class PassengerViewModel(
                 passengers = state.passengersCount,
                 share = state.shareRide,
                 fallbackChoice = state.fallbackChoice,
+                promoCode = state.promoCodeInput.ifBlank { null },
                 retryKey = draftKey
             )
 
@@ -229,9 +305,12 @@ class PassengerViewModel(
     }
 
     private suspend fun fetchRequestAndGroupDetails(requestId: String) {
+        var updatedReq: RideRequestDto? = null
+
         when (val reqResult = repository.getRideRequest(requestId)) {
             is NetworkResult.Success -> {
                 val req = reqResult.data
+                updatedReq = req
                 _uiState.update { it.copy(activeRequest = req) }
 
                 if (req.state in listOf("completed", "cancelled", "expired")) {
@@ -243,9 +322,7 @@ class PassengerViewModel(
                         is NetworkResult.Success -> {
                             _uiState.update { it.copy(activeGroup = grpResult.data) }
                         }
-                        is NetworkResult.Error -> {
-                            _uiState.update { it.copy(activeGroup = null) }
-                        }
+                        is NetworkResult.Error -> {}
                         is NetworkResult.Exception -> {}
                     }
                 }
@@ -253,6 +330,25 @@ class PassengerViewModel(
             is NetworkResult.Error -> {
                 _uiState.update { it.copy(errorMessage = reqResult.message) }
             }
+            is NetworkResult.Exception -> {}
+        }
+
+        // Fetch Matching Status for Truthful Progress
+        when (val matchingResult = repository.getRequestMatchingStatus(requestId)) {
+            is NetworkResult.Success -> {
+                var matching = matchingResult.data
+                if (updatedReq?.state == "grouped" && matching.phase == "searching_for_group") {
+                    matching = matching.copy(phase = "group_formed")
+                } else if (updatedReq?.state in listOf("accepted", "started") && matching.phase != "trip_in_progress") {
+                    matching = matching.copy(phase = "trip_in_progress")
+                }
+                _uiState.update { it.copy(matchingStatus = matching) }
+
+                if (matching.phase in listOf("completed", "cancelled", "expired")) {
+                    stopPolling()
+                }
+            }
+            is NetworkResult.Error -> {}
             is NetworkResult.Exception -> {}
         }
     }

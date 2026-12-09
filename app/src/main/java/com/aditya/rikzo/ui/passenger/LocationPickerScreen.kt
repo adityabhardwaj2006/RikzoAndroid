@@ -37,9 +37,9 @@ fun LocationPickerScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
-    // Default initial location: San Francisco Market St
-    val defaultLat = if (selectionMode == "pickup") uiState.pickupLat.toDoubleOrNull() ?: 37.7749 else uiState.dropoffLat.toDoubleOrNull() ?: 37.7849
-    val defaultLng = if (selectionMode == "pickup") uiState.pickupLng.toDoubleOrNull() ?: -122.4194 else uiState.dropoffLng.toDoubleOrNull() ?: -122.4094
+    // Default initial location: Mohan Garden / Delhi
+    val defaultLat = if (selectionMode == "pickup") uiState.pickupLat.toDoubleOrNull() ?: 28.6180 else uiState.dropoffLat.toDoubleOrNull() ?: 28.6139
+    val defaultLng = if (selectionMode == "pickup") uiState.pickupLng.toDoubleOrNull() ?: 77.0340 else uiState.dropoffLng.toDoubleOrNull() ?: 77.2090
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(LatLng(defaultLat, defaultLng), 15f)

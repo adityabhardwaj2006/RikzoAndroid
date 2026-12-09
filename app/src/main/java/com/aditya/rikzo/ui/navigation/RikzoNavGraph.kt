@@ -19,6 +19,8 @@ import com.aditya.rikzo.ui.passenger.CreateRequestScreen
 import com.aditya.rikzo.ui.passenger.LocationPickerScreen
 import com.aditya.rikzo.ui.passenger.PassengerViewModel
 import com.aditya.rikzo.ui.passenger.RequestStatusScreen
+import com.aditya.rikzo.ui.simulation.SimulationScreen
+import com.aditya.rikzo.ui.simulation.SimulationViewModel
 import com.aditya.rikzo.ui.trip.LiveTripScreen
 import com.aditya.rikzo.ui.trip.TripCompletedScreen
 import com.aditya.rikzo.ui.trip.TripViewModel
@@ -27,6 +29,7 @@ sealed class Screen(val route: String) {
     object Auth : Screen("auth")
     object PassengerDashboard : Screen("passenger_dashboard")
     object CreateRequest : Screen("create_request")
+    object Simulation : Screen("simulation")
     object LocationPicker : Screen("location_picker/{selectionMode}") {
         fun createRoute(selectionMode: String) = "location_picker/$selectionMode"
     }
@@ -48,6 +51,7 @@ fun RikzoNavGraph(
     passengerViewModel: PassengerViewModel,
     driverViewModel: DriverViewModel,
     tripViewModel: TripViewModel,
+    simulationViewModel: SimulationViewModel,
     authRepository: AuthRepository,
     navController: NavHostController = rememberNavController()
 ) {
@@ -88,6 +92,9 @@ fun RikzoNavGraph(
                 onNavigateToCreateRequest = {
                     navController.navigate(Screen.CreateRequest.route)
                 },
+                onNavigateToSimulation = {
+                    navController.navigate(Screen.Simulation.route)
+                },
                 onNavigateToStatusScreen = { requestId ->
                     navController.navigate(Screen.RequestStatus.createRoute(requestId))
                 },
@@ -96,6 +103,15 @@ fun RikzoNavGraph(
                     navController.navigate(Screen.Auth.route) {
                         popUpTo(0) { inclusive = true }
                     }
+                }
+            )
+        }
+
+        composable(Screen.Simulation.route) {
+            SimulationScreen(
+                viewModel = simulationViewModel,
+                onBack = {
+                    navController.popBackStack()
                 }
             )
         }
@@ -142,6 +158,9 @@ fun RikzoNavGraph(
             RequestStatusScreen(
                 requestId = requestId,
                 viewModel = passengerViewModel,
+                onNavigateToLiveTrip = { tripId ->
+                    navController.navigate(Screen.LiveTrip.createRoute(tripId, isDriver = false))
+                },
                 onBack = {
                     navController.navigate(Screen.PassengerDashboard.route) {
                         popUpTo(Screen.PassengerDashboard.route) { inclusive = true }

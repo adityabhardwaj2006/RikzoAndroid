@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,11 +19,13 @@ import com.aditya.rikzo.ui.dashboard.StatusChip
 fun RequestStatusScreen(
     requestId: String,
     viewModel: PassengerViewModel,
+    onNavigateToLiveTrip: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val request = uiState.activeRequest
     val group = uiState.activeGroup
+    val matching = uiState.matchingStatus
     var showCancelDialog by remember { mutableStateOf(false) }
 
     // Start 5-second REST polling on enter, stop on exit
@@ -32,6 +35,8 @@ fun RequestStatusScreen(
             viewModel.stopPolling()
         }
     }
+
+    val activeTripId = matching?.trip?.id ?: request?.trip
 
     Scaffold(
         topBar = {
@@ -91,6 +96,31 @@ fun RequestStatusScreen(
 
                     TextButton(onClick = { viewModel.refreshRequest(requestId) }) {
                         Text("Refresh Now", fontSize = 12.sp)
+                    }
+                }
+
+                // Live Trip Button if trip_in_progress or trip assigned
+                if (activeTripId != null) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Driver Assigned / Trip in Progress", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Your E-Rickshaw ride is currently active on route.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+
+                            Button(
+                                onClick = { onNavigateToLiveTrip(activeTripId) },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("🚀 Open Live Trip Tracking Screen", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
@@ -164,8 +194,65 @@ fun RequestStatusScreen(
                         }
                     }
 
-                    // Card 2: Group Information (If in group)
-                    if (group != null) {
+                    // Card 2: Simulation Verification Status Card
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF282828))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "🧪 Simulation Verification Status",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF00C853)
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            val dummyRiders = matching?.simulation?.dummyRidersCreated ?: 0
+                            val nearbyDrivers = matching?.simulation?.availableNearbyDrivers ?: 0
+                            val compatibleRiders = matching?.candidatePool?.compatiblePendingRequests ?: 0
+                            val groupMembers = group?.requests?.size ?: matching?.group?.memberCount ?: 1
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Dummy Riders Created", fontSize = 11.sp, color = Color.Gray)
+                                    Text("👥 $dummyRiders Riders", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+
+                                Column {
+                                    Text("Nearby Drivers", fontSize = 11.sp, color = Color.Gray)
+                                    Text("🛺 $nearbyDrivers Drivers", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Compatible Candidates", fontSize = 11.sp, color = Color.Gray)
+                                    Text("🧩 $compatibleRiders Pending", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+
+                                Column {
+                                    Text("Pooled Group Size", fontSize = 11.sp, color = Color.Gray)
+                                    Text("👥 $groupMembers Riders Grouped", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+
+                    // Card 3: Truthful Matching Progress Card
+                    if (matching != null) {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -174,7 +261,49 @@ fun RequestStatusScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
-                                Text("Dynamic Group Info", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text(
+                                    text = "Matching Engine Progress",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "Phase: ${matching.phase.replace("_", " ").uppercase()}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+
+                                matching.explanation?.let { exp ->
+                                    Text(text = exp, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Text("Matching Attempts: ${matching.matchingAttempts ?: 0}", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    // Card 4: Group Information (If in group)
+                    if (group != null) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text("Dynamic Group Info", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text("Group ID: ${group.id}", fontSize = 12.sp)
                                 Text("Group State: ${group.state}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -187,19 +316,6 @@ fun RequestStatusScreen(
                                 group.route?.totalDistance?.let { dist ->
                                     Text("Estimated Route Distance: ${"%.2f".format(dist)} km", fontSize = 12.sp)
                                 }
-                            }
-                        }
-                    } else if (request.state == "pending") {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Searching for Matching Group...", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text("The Rikzo engine is scanning for nearby passengers along your route.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

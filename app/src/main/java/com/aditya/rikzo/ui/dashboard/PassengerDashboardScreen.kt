@@ -23,6 +23,7 @@ fun PassengerDashboardScreen(
     user: UserData?,
     viewModel: PassengerViewModel,
     onNavigateToCreateRequest: () -> Unit,
+    onNavigateToSimulation: () -> Unit,
     onNavigateToStatusScreen: (String) -> Unit,
     onLogout: () -> Unit
 ) {
@@ -75,11 +76,11 @@ fun PassengerDashboardScreen(
                         Text("🛺", fontSize = 24.sp)
                     }
 
-                    IconButton(onClick = { selectedNavTab = 2 }) {
+                    IconButton(onClick = onNavigateToSimulation) {
                         Text(
-                            text = "💬",
+                            text = "🧪",
                             fontSize = 20.sp,
-                            color = if (selectedNavTab == 2) MaterialTheme.colorScheme.primary else Color.Gray
+                            color = Color.Magenta
                         )
                     }
 
@@ -167,6 +168,54 @@ fun PassengerDashboardScreen(
                             )
                         }
                         Text("➔", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Location Simulation Engine Card (Purple Accent)
+                Card(
+                    onClick = onNavigateToSimulation,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF4A148C))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                color = Color(0xFFAB47BC),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                Text(
+                                    text = "SIMULATION MODE",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = "Live Location Simulation Map",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Generate dummy drivers, riders & Dijkstra routes",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+
+                        Text("🧪🗺️", fontSize = 36.sp)
                     }
                 }
 

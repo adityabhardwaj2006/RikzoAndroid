@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.aditya.rikzo.data.model.LocationDto
+import com.aditya.rikzo.data.model.TripDto
 import com.aditya.rikzo.data.network.NetworkResult
 import com.aditya.rikzo.data.network.SocketEvent
 import com.aditya.rikzo.data.network.SocketManager
@@ -53,13 +54,20 @@ class TripViewModel(
                             current.copy(
                                 trip = updatedTrip,
                                 driverLocation = event.lastLocation ?: current.driverLocation,
-                                calculatedFare = calculateFare(event.distanceTravelledKm ?: 1.5)
+                                waypoints = updatedTrip?.waypoints ?: current.waypoints,
+                                calculatedFare = calculateFare(updatedTrip)
                             )
                         }
                     }
                     is SocketEvent.DriverLocationUpdate -> {
                         val newLoc = LocationDto(event.lat, event.lng)
-                        _uiState.update { it.copy(driverLocation = newLoc) }
+                        _uiState.update { current ->
+                            val updatedTrip = current.trip?.copy(lastLocation = newLoc)
+                            current.copy(
+                                driverLocation = newLoc,
+                                trip = updatedTrip
+                            )
+                        }
                     }
                     is SocketEvent.TripCompleted -> {
                         _uiState.update { it.copy(isTripCompleted = true) }
@@ -94,14 +102,15 @@ class TripViewModel(
         when (result) {
             is NetworkResult.Success -> {
                 val trip = result.data
-                val fare = calculateFare(trip.distanceTravelledKm ?: trip.totalDistanceKm ?: 1.5)
+                val fare = calculateFare(trip)
 
                 _uiState.update {
                     it.copy(
                         trip = trip,
                         driverLocation = trip.lastLocation ?: trip.startLocation ?: it.driverLocation,
+                        waypoints = trip.waypoints ?: emptyList(),
                         calculatedFare = fare,
-                        isTripCompleted = trip.state == "completed"
+                        isTripCompleted = (trip.state == "completed")
                     )
                 }
 
@@ -125,6 +134,7 @@ class TripViewModel(
                         it.copy(
                             isCompleting = false,
                             trip = result.data,
+                            calculatedFare = calculateFare(result.data),
                             isTripCompleted = true
                         )
                     }
@@ -170,7 +180,12 @@ class TripViewModel(
         }
     }
 
-    private fun calculateFare(distanceKm: Double): Double {
+    private fun calculateFare(trip: TripDto?): Double {
+        val summaryFare = trip?.fareSummary?.totalFare
+        if (summaryFare != null && summaryFare > 0) {
+            return summaryFare
+        }
+        val distanceKm = trip?.distanceTravelledKm ?: trip?.totalDistanceKm ?: 1.5
         val baseFare = 20.0
         val perKmRate = 10.0
         val rawFare = baseFare + (distanceKm * perKmRate)

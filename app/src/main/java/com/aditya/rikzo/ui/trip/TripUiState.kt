@@ -6,6 +6,7 @@ import com.aditya.rikzo.data.model.TripDto
 data class TripUiState(
     val trip: TripDto? = null,
     val driverLocation: LocationDto? = null,
+    val waypoints: List<LocationDto> = emptyList(),
     val calculatedFare: Double = 30.0,
     val isLoading: Boolean = false,
     val isCompleting: Boolean = false,
