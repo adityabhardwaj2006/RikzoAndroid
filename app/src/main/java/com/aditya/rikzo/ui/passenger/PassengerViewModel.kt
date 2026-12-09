@@ -159,6 +159,9 @@ class PassengerViewModel(
         selectDropoffLocation(location)
         _uiState.update {
             it.copy(
+                dropoffLat = location.lat.toString(),
+                dropoffLng = location.lng.toString(),
+                dropoffAddress = location.address ?: "${location.lat}, ${location.lng}",
                 dropoffSearchQuery = "",
                 dropoffSearchResults = emptyList(),
                 isDropoffSearching = false
@@ -282,6 +285,16 @@ class PassengerViewModel(
 
     fun startPolling(requestId: String) {
         stopPolling()
+        if (_uiState.value.activeRequest?.id != requestId) {
+            _uiState.update {
+                it.copy(
+                    activeRequest = null,
+                    activeGroup = null,
+                    matchingStatus = null,
+                    errorMessage = null
+                )
+            }
+        }
         _uiState.update { it.copy(isPolling = true) }
 
         pollingJob = viewModelScope.launch {
@@ -304,6 +317,13 @@ class PassengerViewModel(
         }
     }
 
+    fun triggerFastDispatch(requestId: String) {
+        viewModelScope.launch {
+            repository.triggerGroupDispatch()
+            fetchRequestAndGroupDetails(requestId)
+        }
+    }
+
     private suspend fun fetchRequestAndGroupDetails(requestId: String) {
         var updatedReq: RideRequestDto? = null
 
@@ -311,7 +331,7 @@ class PassengerViewModel(
             is NetworkResult.Success -> {
                 val req = reqResult.data
                 updatedReq = req
-                _uiState.update { it.copy(activeRequest = req) }
+                _uiState.update { it.copy(activeRequest = req, errorMessage = null) }
 
                 if (req.state in listOf("completed", "cancelled", "expired")) {
                     stopPolling()
@@ -330,7 +350,9 @@ class PassengerViewModel(
             is NetworkResult.Error -> {
                 _uiState.update { it.copy(errorMessage = reqResult.message) }
             }
-            is NetworkResult.Exception -> {}
+            is NetworkResult.Exception -> {
+                _uiState.update { it.copy(errorMessage = reqResult.e.localizedMessage ?: "Failed to query request status") }
+            }
         }
 
         // Fetch Matching Status for Truthful Progress
@@ -348,8 +370,16 @@ class PassengerViewModel(
                     stopPolling()
                 }
             }
-            is NetworkResult.Error -> {}
-            is NetworkResult.Exception -> {}
+            is NetworkResult.Error -> {
+                if (_uiState.value.errorMessage == null) {
+                    _uiState.update { it.copy(errorMessage = matchingResult.message) }
+                }
+            }
+            is NetworkResult.Exception -> {
+                if (_uiState.value.errorMessage == null) {
+                    _uiState.update { it.copy(errorMessage = matchingResult.e.localizedMessage ?: "Failed to query matching status") }
+                }
+            }
         }
     }
 

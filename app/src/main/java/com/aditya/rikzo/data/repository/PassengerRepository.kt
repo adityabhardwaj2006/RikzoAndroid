@@ -2,6 +2,7 @@ package com.aditya.rikzo.data.repository
 
 import com.aditya.rikzo.data.local.TokenManager
 import com.aditya.rikzo.data.model.ErrorResponse
+import com.aditya.rikzo.data.model.GroupDispatchResponse
 import com.aditya.rikzo.data.model.GroupDto
 import com.aditya.rikzo.data.model.LocationDto
 import com.aditya.rikzo.data.model.MatchingStatusDto
@@ -103,6 +104,19 @@ class PassengerRepository(
                 } else {
                     NetworkResult.Error("Empty response body", response.code())
                 }
+            } else {
+                NetworkResult.Error(parseErrorMessage(response), response.code())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Exception(e)
+        }
+    }
+
+    suspend fun triggerGroupDispatch(): NetworkResult<GroupDispatchResponse> {
+        return try {
+            val response = apiService.triggerGroupDispatch()
+            if (response.isSuccessful && response.body() != null) {
+                NetworkResult.Success(response.body()!!)
             } else {
                 NetworkResult.Error(parseErrorMessage(response), response.code())
             }
