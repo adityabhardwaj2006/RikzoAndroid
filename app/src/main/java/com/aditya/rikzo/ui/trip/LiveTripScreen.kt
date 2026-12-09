@@ -34,7 +34,6 @@ fun LiveTripScreen(
     val uiState by viewModel.uiState.collectAsState()
     val trip = uiState.trip
     val driverLoc = uiState.driverLocation
-    val waypoints = uiState.waypoints
 
     DisposableEffect(tripId) {
         viewModel.initializeTripTracking(tripId, isDriver)
@@ -49,14 +48,26 @@ fun LiveTripScreen(
         }
     }
 
-    val defaultLat = driverLoc?.lat ?: waypoints.firstOrNull()?.lat ?: 28.6180
-    val defaultLng = driverLoc?.lng ?: waypoints.firstOrNull()?.lng ?: 77.0340
+    val waypointLocations = trip?.waypoints.orEmpty().map { LatLng(it.lat, it.lng) }
+    val startLocation = trip?.startLocation?.let { LatLng(it.lat, it.lng) }
+    val routePoints = listOfNotNull(startLocation) + waypointLocations
+    val pickupCount = trip?.requests?.size ?: waypointLocations.size / 2
+    val routeStops = waypointLocations.mapIndexed { index, location ->
+        val isPickup = index < pickupCount
+        val stopNumber = if (isPickup) index + 1 else index - pickupCount + 1
+        val stopType = if (isPickup) "Pickup" else "Drop-off"
+        "$stopType $stopNumber" to location
+    }
+    val initialMapCenter = routePoints.firstOrNull()
+        ?: driverLoc?.let { LatLng(it.lat, it.lng) }
+        ?: LatLng(28.6139, 77.209)
 
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(LatLng(defaultLat, defaultLng), 15f)
+        position = CameraPosition.fromLatLngZoom(initialMapCenter, 13f)
     }
 
-    val driverMarkerState = rememberMarkerState(position = LatLng(defaultLat, defaultLng))
+    val driverMarkerState = rememberMarkerState(position = initialMapCenter)
+    var isMapLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(driverLoc) {
         if (driverLoc != null) {
@@ -64,44 +75,23 @@ fun LiveTripScreen(
         }
     }
 
-    // Route Points constructed 100% from MongoDB document: startLocation + waypoints
-    val routePoints = remember(trip?.startLocation, waypoints) {
-        val points = mutableListOf<LatLng>()
+    LaunchedEffect(isMapLoaded, trip?.id, routePoints) {
+        if (!isMapLoaded || routePoints.isEmpty()) return@LaunchedEffect
 
-        // 1. Driver Start Location
-        trip?.startLocation?.let {
-            points.add(LatLng(it.lat, it.lng))
-        }
-
-        // 2. All Waypoints from MongoDB
-        waypoints.forEach { wp ->
-            val pt = LatLng(wp.lat, wp.lng)
-            if (points.isEmpty() || points.last() != pt) {
-                points.add(pt)
-            }
-        }
-
-        points
-    }
-
-    // Auto-fit camera viewport to show full route bounds
-    LaunchedEffect(routePoints) {
-        if (routePoints.size >= 2) {
-            try {
-                val builder = LatLngBounds.builder()
-                routePoints.forEach { builder.include(it) }
-                cameraPositionState.animate(
-                    CameraUpdateFactory.newLatLngBounds(builder.build(), 120)
-                )
-            } catch (e: Exception) {
-                // Fallback camera position
-            }
+        val distinctPoints = routePoints.distinct()
+        if (distinctPoints.size == 1) {
+            cameraPositionState.animate(
+                CameraUpdateFactory.newLatLngZoom(distinctPoints.first(), 15f)
+            )
+        } else {
+            val bounds = LatLngBounds.Builder().apply {
+                distinctPoints.forEach(::include)
+            }.build()
+            cameraPositionState.animate(
+                CameraUpdateFactory.newLatLngBounds(bounds, 96)
+            )
         }
     }
-
-    val pickupWp = waypoints.firstOrNull()
-    val dropoffWp = if (waypoints.size >= 2) waypoints.last() else null
-    val intermediateWps = if (waypoints.size > 2) waypoints.subList(1, waypoints.size - 1) else emptyList()
 
     Scaffold(
         topBar = {
@@ -139,53 +129,31 @@ fun LiveTripScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Live Interactive Google Map with Route Polyline & Waypoint Markers
+            // Live Interactive Google Map with Driver Position Marker
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
-                cameraPositionState = cameraPositionState
+                cameraPositionState = cameraPositionState,
+                onMapLoaded = { isMapLoaded = true }
             ) {
-                // Bright Electric Blue Active Route Polyline from MongoDB waypoints
-                if (routePoints.size >= 2) {
+                if (routePoints.size > 1) {
                     Polyline(
                         points = routePoints,
-                        color = Color(0xFF1A73E8), // Electric Blue
-                        width = 14f
+                        color = MaterialTheme.colorScheme.primary,
+                        width = 8f
                     )
                 }
-
-                // Driver Location Marker
+                routeStops.forEach { (title, location) ->
+                    Marker(
+                        state = rememberMarkerState(position = location),
+                        title = title,
+                        snippet = "${location.latitude}, ${location.longitude}"
+                    )
+                }
                 if (driverLoc != null) {
                     Marker(
                         state = driverMarkerState,
-                        title = "Driver Ramesh 🛺",
-                        snippet = "E-Rickshaw (CAB-1234)"
-                    )
-                }
-
-                // Pickup Location Marker (First Waypoint in MongoDB)
-                if (pickupWp != null) {
-                    Marker(
-                        state = rememberMarkerState(position = LatLng(pickupWp.lat, pickupWp.lng)),
-                        title = "Passenger Pickup Point 🟢",
-                        snippet = pickupWp.address ?: "Pickup Point"
-                    )
-                }
-
-                // Drop-off Destination Marker (Last Waypoint in MongoDB)
-                if (dropoffWp != null) {
-                    Marker(
-                        state = rememberMarkerState(position = LatLng(dropoffWp.lat, dropoffWp.lng)),
-                        title = "Destination 🎯",
-                        snippet = dropoffWp.address ?: "Drop-off Location"
-                    )
-                }
-
-                // Intermediate Stop Markers
-                intermediateWps.forEachIndexed { index, wp ->
-                    Marker(
-                        state = rememberMarkerState(position = LatLng(wp.lat, wp.lng)),
-                        title = "WayPoint Stop #${index + 2} 📍",
-                        snippet = wp.address ?: "Route Waypoint"
+                        title = "Assigned driver",
+                        snippet = trip?.driver?.let { "Driver ID: $it" } ?: "Live location"
                     )
                 }
             }
@@ -271,18 +239,12 @@ fun LiveTripScreen(
                             }
 
                             Column(modifier = Modifier.padding(start = 12.dp)) {
-                                Text("Ramesh Kumar (Driver)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
-                                Text("Vehicle: CAB-1234 • 4.8 ★", fontSize = 12.sp, color = Color.Gray)
-                            }
-                        }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF282828),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("📞", fontSize = 16.sp)
+                                Text("Assigned driver", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
+                                Text(
+                                    "Driver ID: ${trip?.driver ?: "Loading"}",
+                                    fontSize = 12.sp,
+                                    color = Color.Gray
+                                )
                             }
                         }
                     }
@@ -292,33 +254,45 @@ fun LiveTripScreen(
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
 
-                    // Live Metrics Grid (Speed, Distance, Fare from MongoDB Trip)
-                    val totalKm = trip?.totalDistanceKm ?: 0.0
-                    val travelledKm = trip?.distanceTravelledKm ?: 0.0
-                    val remainingKm = (totalKm - travelledKm).coerceAtLeast(0.0)
-
+                    // Live Metrics Grid (Speed, Distance, Fare)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Speed", fontSize = 11.sp, color = Color.Gray)
+                            Text("Est. Speed", fontSize = 11.sp, color = Color.Gray)
                             Text("${"%.1f".format(trip?.speedKmh ?: 0.0)} km/h", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
                         }
 
                         Column {
                             Text("Travelled", fontSize = 11.sp, color = Color.Gray)
-                            Text("${"%.2f".format(travelledKm)} km", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                            Text("${"%.2f".format(trip?.distanceTravelledKm ?: 0.0)} km", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
                         }
 
                         Column {
                             Text("Remaining", fontSize = 11.sp, color = Color.Gray)
-                            Text("${"%.2f".format(remainingKm)} km", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                            Text("${"%.2f".format(trip?.remainingDistanceKm ?: trip?.totalDistanceKm ?: 0.0)} km", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
                         }
 
                         Column {
                             Text("Live Fare", fontSize = 11.sp, color = Color.Gray)
                             Text("₹${"%.2f".format(uiState.calculatedFare)}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    if (routeStops.isNotEmpty()) {
+                        HorizontalDivider(
+                            color = Color.Gray.copy(alpha = 0.2f),
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                        Text("Route stops", fontWeight = FontWeight.Bold, color = Color.White)
+                        routeStops.forEach { (title, location) ->
+                            Text(
+                                "$title • ${location.latitude}, ${location.longitude}",
+                                fontSize = 12.sp,
+                                color = Color.Gray,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
                         }
                     }
 
